@@ -64,6 +64,14 @@ fn build_announcement(text: &str) -> Node {
     node
 }
 
+fn interpolate_slider_value(x: f64, rect: &Rect, min_value: f64, max_value: f64) -> f64 {
+    let track_width = rect.x1 - rect.x0;
+    let relative_x = (x - rect.x0).clamp(0.0, track_width);
+    let normalized = relative_x / track_width; // 0..1
+    let value = min_value + normalized * (max_value - min_value);
+    value.clamp(min_value, max_value)
+}
+
 fn hit_test(x: f64, y: f64) -> Option<NodeId> {
     fn point_in_rect(x: f64, y: f64, rect: &Rect) -> bool {
         x >= rect.x0 && x < rect.x1 && y >= rect.y0 && y < rect.y1
@@ -73,6 +81,8 @@ fn hit_test(x: f64, y: f64) -> Option<NodeId> {
         Some(BUTTON_1_ID)
     } else if point_in_rect(x, y, &BUTTON_2_RECT) {
         Some(BUTTON_2_ID)
+    } else if point_in_rect(x, y, &SLIDER_RECT) {
+        Some(SLIDER_ID)
     } else {
         None
     }
@@ -141,7 +151,19 @@ impl UiState {
         }
         result
     }
+    fn set_slider_from_position(&mut self, adapter: &mut Adapter, x: f64) {
+        self.slider_value = interpolate_slider_value(x, &SLIDER_RECT, -6.0, 6.0);
 
+        adapter.update_if_active(|| {
+            let slider = self.build_slider();
+            TreeUpdate {
+                nodes: vec![(SLIDER_ID, slider)],
+                tree: None,
+                tree_id: TreeId::ROOT,
+                focus: self.focus,
+            }
+        });
+    }
     fn update_slider(&mut self, adapter: &mut Adapter, delta: f64) {
         self.slider_value = (self.slider_value + delta).clamp(-6.0, 6.0);
         adapter.update_if_active(|| {
@@ -204,6 +226,7 @@ struct Application {
     event_loop_proxy: EventLoopProxy<AccessKitEvent>,
     window: Option<WindowState>,
     cursor_position: Option<(f64, f64)>,
+    is_mouse_dragging: bool,
 }
 
 impl Application {
@@ -212,6 +235,7 @@ impl Application {
             event_loop_proxy,
             window: None,
             cursor_position: None,
+            is_mouse_dragging: false,
         }
     }
 
@@ -273,6 +297,11 @@ impl ApplicationHandler<AccessKitEvent> for Application {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor_position = Some((position.x, position.y));
+
+                if self.is_mouse_dragging {
+                    state.set_slider_from_position(adapter, position.x);
+                    window.window.request_redraw();
+                }
             }
             WindowEvent::CursorLeft { .. } => {
                 self.cursor_position = None;
@@ -285,11 +314,22 @@ impl ApplicationHandler<AccessKitEvent> for Application {
                 if button_state == ElementState::Pressed {
                     if let Some((x, y)) = self.cursor_position {
                         if let Some(hit_id) = hit_test(x, y) {
-                            state.set_focus(adapter, hit_id);
-                            state.press_button(adapter, hit_id);
-                            window.window.request_redraw();
+                            if hit_id == SLIDER_ID {
+                                self.is_mouse_dragging = true;
+                                state.set_focus(adapter, hit_id);
+                                state.set_slider_from_position(adapter, x);
+                                window.window.request_redraw();
+                            }
+                            else {
+                                state.set_focus(adapter, hit_id);
+                                state.press_button(adapter, hit_id);
+                                window.window.request_redraw();
+                            }
+
                         }
                     }
+                } else if button_state == ElementState::Released {
+                    self.is_mouse_dragging = false;
                 }
             }
             WindowEvent::KeyboardInput {
