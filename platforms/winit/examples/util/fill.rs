@@ -12,6 +12,7 @@
 pub use platform::cleanup_window;
 pub use platform::fill_window;
 pub use platform::draw_button;
+pub use platform::draw_slider;
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod platform {
@@ -152,6 +153,42 @@ mod platform {
                     if idx < buffer.len() {
                         buffer[idx] = FOCUS_BORDER;
                     }
+                }
+            }
+        }
+    }
+    pub fn draw_slider(
+        buffer: &mut [u32],
+        size: FrameSize,
+        rect: &Rect,
+        has_focus: bool,
+        value: f64,
+    ) {
+        let (width, _height) = (size.width as u32, size.height as u32);
+
+        // Draw slider track
+        for y in rect.y0 as u32..rect.y1 as u32 {
+            for x in rect.x0 as u32..rect.x1 as u32 {
+                let index = (y * width + x) as usize;
+                if index < buffer.len() {
+                    buffer[index] = if has_focus { 0xFF444444 } else { 0xFF666666 };
+                }
+            }
+        }
+
+        // Calculate thumb position (value range -6 to 6 mapped to slider width)
+        let track_width = rect.x1 - rect.x0;
+        let normalized = (value + 6.0) / 12.0; // Map -6..6 to 0..1
+        let thumb_x = rect.x0 + (normalized * track_width) - 5.0;
+        let thumb_width = 10.0;
+        let thumb_height = rect.y1 - rect.y0;
+
+        // Draw thumb
+        for y in rect.y0 as u32..rect.y1 as u32 {
+            for x in thumb_x as u32..(thumb_x + thumb_width) as u32 {
+                let index = (y * width + x) as usize;
+                if index < buffer.len() {
+                    buffer[index] = if has_focus { 0xFFFFFFFF } else { 0xFFCCCCCC };
                 }
             }
         }

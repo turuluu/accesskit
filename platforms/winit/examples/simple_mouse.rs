@@ -11,6 +11,7 @@ use winit::{
     keyboard::Key,
     window::{Window, WindowId},
 };
+use winit::keyboard::NamedKey::SpeechCorrectionList;
 
 const WINDOW_TITLE: &str = "Hello world";
 
@@ -18,6 +19,13 @@ const WINDOW_ID: NodeId = NodeId(0);
 const BUTTON_1_ID: NodeId = NodeId(1);
 const BUTTON_2_ID: NodeId = NodeId(2);
 const ANNOUNCEMENT_ID: NodeId = NodeId(3);
+const SLIDER_ID: NodeId = NodeId(4);
+const SLIDER_RECT: Rect = Rect {
+    x0: 20.0,
+    y0: 110.0,
+    x1: 200.0,
+    y1: 130.0,
+};
 const INITIAL_FOCUS: NodeId = BUTTON_1_ID;
 
 const BUTTON_1_RECT: Rect = Rect {
@@ -69,9 +77,11 @@ fn hit_test(x: f64, y: f64) -> Option<NodeId> {
         None
     }
 }
+
 struct UiState {
     focus: NodeId,
     announcement: Option<String>,
+    slider_value: f64
 }
 
 impl UiState {
@@ -79,12 +89,13 @@ impl UiState {
         Self {
             focus: INITIAL_FOCUS,
             announcement: None,
+            slider_value: 0.0,
         }
     }
 
     fn build_root(&mut self) -> Node {
         let mut node = Node::new(Role::Window);
-        node.set_children(vec![BUTTON_1_ID, BUTTON_2_ID]);
+        node.set_children(vec![BUTTON_1_ID, BUTTON_2_ID, SLIDER_ID]);
         if self.announcement.is_some() {
             node.push_child(ANNOUNCEMENT_ID);
         }
@@ -92,16 +103,32 @@ impl UiState {
         node
     }
 
+    fn build_slider(&self) -> Node {
+        let mut node = Node::new(Role::Slider);
+        node.set_bounds(SLIDER_RECT);
+        node.set_label("Forces");
+        node.set_numeric_value(self.slider_value);
+        node.set_min_numeric_value(-6.0);
+        node.set_max_numeric_value(6.0);
+        node.set_value(format!("{:.1} G", self.slider_value));
+        node.add_action(Action::Focus);
+        node.add_action(Action::Increment);
+        node.add_action(Action::Decrement);
+        node
+    }
+
     fn build_initial_tree(&mut self) -> TreeUpdate {
         let root = self.build_root();
         let button_1 = build_button(BUTTON_1_ID, "Button 1");
         let button_2 = build_button(BUTTON_2_ID, "Button 2");
+        let slider = self.build_slider();
         let tree = Tree::new(WINDOW_ID);
         let mut result = TreeUpdate {
             nodes: vec![
                 (WINDOW_ID, root),
                 (BUTTON_1_ID, button_1),
                 (BUTTON_2_ID, button_2),
+                (SLIDER_ID, slider),
             ],
             tree: Some(tree),
             tree_id: TreeId::ROOT,
@@ -115,6 +142,18 @@ impl UiState {
         result
     }
 
+    fn update_slider(&mut self, adapter: &mut Adapter, delta: f64) {
+        self.slider_value = (self.slider_value + delta).clamp(-6.0, 6.0);
+        adapter.update_if_active(|| {
+            let slider = self.build_slider();
+            TreeUpdate {
+                nodes: vec![(SLIDER_ID, slider)],
+                tree: None,
+                tree_id: TreeId::ROOT,
+                focus: self.focus,
+            }
+        });
+    }
     fn set_focus(&mut self, adapter: &mut Adapter, focus: NodeId) {
         self.focus = focus;
         adapter.update_if_active(|| TreeUpdate {
@@ -223,6 +262,13 @@ impl ApplicationHandler<AccessKitEvent> for Application {
                         &BUTTON_2_RECT,
                         state.focus == BUTTON_2_ID,
                     );
+                    fill::draw_slider(
+                        &mut buffer,
+                        size,
+                        &SLIDER_RECT,
+                        state.focus == SLIDER_ID,
+                        state.slider_value,
+                    );
                 });
             }
             WindowEvent::CursorMoved { position, .. } => {
@@ -256,10 +302,11 @@ impl ApplicationHandler<AccessKitEvent> for Application {
                 ..
             } => match virtual_code {
                 Key::Named(winit::keyboard::NamedKey::Tab) => {
-                    let new_focus = if state.focus == BUTTON_1_ID {
-                        BUTTON_2_ID
-                    } else {
-                        BUTTON_1_ID
+                    let new_focus = match state.focus {
+                        BUTTON_1_ID => BUTTON_2_ID,
+                        BUTTON_2_ID => SLIDER_ID,
+                        SLIDER_ID => BUTTON_1_ID,
+                        _ => BUTTON_1_ID
                     };
                     state.set_focus(adapter, new_focus);
                     window.window.request_redraw();
@@ -299,6 +346,19 @@ impl ApplicationHandler<AccessKitEvent> for Application {
                         }
                         Action::Click => {
                             state.press_button(adapter, target_node);
+                        }
+                        _ => (),
+                    }
+                } else if target_node == SLIDER_ID {
+                    match action {
+                        Action::Focus => {
+                            state.set_focus(adapter, target_node);
+                        }
+                        Action::Increment => {
+                            state.update_slider(adapter, 0.5);
+                        }
+                        Action::Decrement => {
+                            state.update_slider(adapter, -0.5);
                         }
                         _ => (),
                     }
