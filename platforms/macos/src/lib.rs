@@ -20,6 +20,8 @@ mod patch;
 pub use patch::add_focus_forwarder_to_window_class;
 
 mod subclass;
+mod trace_tcl;
+
 pub use subclass::SubclassingAdapter;
 
 pub use objc2_foundation::{NSArray, NSObject, NSPoint};

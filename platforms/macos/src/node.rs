@@ -26,7 +26,7 @@ use objc2_foundation::{
 };
 use std::rc::{Rc, Weak};
 
-use crate::{context::Context, filters::filter, util::*};
+use crate::{context::Context, filters::filter, util::*, print_tcl};
 
 const SCROLL_TO_VISIBLE_ACTION: &str = "AXScrollToVisible";
 
@@ -623,6 +623,7 @@ declare_class!(
 
         #[method(isAccessibilityFocused)]
         fn is_focused(&self) -> bool {
+            print_tcl!();
             self.resolve(|node| node.is_focused() && can_be_focused(node))
                 .unwrap_or(false)
         }
@@ -637,6 +638,7 @@ declare_class!(
             self.resolve_with_context(|node, tree, context| {
                 if focused {
                     if node.is_focusable(&filter) {
+                        print_tcl!();
                         if let Some((target_node, target_tree)) = tree.locate_node(node.id()) {
                             context.do_action(ActionRequest {
                                 action: Action::Focus,
@@ -687,6 +689,8 @@ declare_class!(
                 let supports_increment = node.supports_increment(&filter);
                 if supports_increment {
                     if let Some((target_node, target_tree)) = tree.locate_node(node.id()) {
+                        print_tcl!();
+                        println!("node: {:?}, tree: {:?}", target_node, target_tree);
                         context.do_action(ActionRequest {
                             action: Action::Increment,
                             target_tree,
@@ -706,6 +710,7 @@ declare_class!(
                 let supports_decrement = node.supports_decrement(&filter);
                 if supports_decrement {
                     if let Some((target_node, target_tree)) = tree.locate_node(node.id()) {
+                        print_tcl!();
                         context.do_action(ActionRequest {
                             action: Action::Decrement,
                             target_tree,
