@@ -31,4 +31,15 @@ macro_rules! print_tcl {
         use std::io::Write;
         std::io::stdout().flush().ok();
     }};
+    ($($arg:tt)*) => {{
+        print!(
+            "T[ {:?} ]\tC[ {} ]\tL[ {} ]",
+            std::thread::current().id(),
+            module_path!(),
+            $crate::abs_file_loc!()
+        );
+        println!($($arg)*);
+        use std::io::Write;
+        std::io::stdout().flush().ok();
+    }};
 }

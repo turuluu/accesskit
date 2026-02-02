@@ -326,13 +326,17 @@ impl NodeWrapper<'_> {
             // Also, `Node::is_selected` is mapped to checked via `accessibilityValue`.
             return Some(Value::Bool(self.0.is_selected().unwrap_or(false)));
         }
-        if let Some(value) = self.0.value() {
-            return Some(Value::String(value));
-        }
         if let Some(value) = self.0.numeric_value() {
             return Some(Value::Number(value));
         }
+        if let Some(value) = self.0.value() {
+            return Some(Value::String(value));
+        }
         None
+    }
+
+    pub(crate) fn value_description(&self) -> Option<String> {
+        self.0.value()
     }
 
     pub(crate) fn supports_text_ranges(&self) -> bool {
@@ -530,6 +534,15 @@ declare_class!(
             .flatten()
         }
 
+        #[method_id(accessibilityValueDescription)]
+        fn value_description(&self) -> Option<Id<NSString>> {
+            self.resolve(|node| {
+                let wrapper = NodeWrapper(node);
+                wrapper.value_description().map(|desc| NSString::from_str(&desc))
+            })
+            .flatten()
+        }
+
         #[method_id(accessibilityValue)]
         fn value(&self) -> Option<Id<NSObject>> {
             self.resolve(|node| {
@@ -554,6 +567,7 @@ declare_class!(
             if let Some(string) = downcast_ref::<NSString>(value) {
                 self.resolve_with_context(|node, tree, context| {
                     if let Some((target_node, target_tree)) = tree.locate_node(node.id()) {
+                        print_tcl!("node: {:?}, tree: {:?}", target_node, target_tree);
                         context.do_action(ActionRequest {
                             action: Action::SetValue,
                             target_tree,
@@ -565,6 +579,7 @@ declare_class!(
             } else if let Some(number) = downcast_ref::<NSNumber>(value) {
                 self.resolve_with_context(|node, tree, context| {
                     if let Some((target_node, target_tree)) = tree.locate_node(node.id()) {
+                        print_tcl!("node: {:?}, tree: {:?}", target_node, target_tree);
                         context.do_action(ActionRequest {
                             action: Action::SetValue,
                             target_tree,
@@ -623,7 +638,6 @@ declare_class!(
 
         #[method(isAccessibilityFocused)]
         fn is_focused(&self) -> bool {
-            print_tcl!();
             self.resolve(|node| node.is_focused() && can_be_focused(node))
                 .unwrap_or(false)
         }
@@ -689,15 +703,18 @@ declare_class!(
                 let supports_increment = node.supports_increment(&filter);
                 if supports_increment {
                     if let Some((target_node, target_tree)) = tree.locate_node(node.id()) {
-                        print_tcl!();
-                        println!("node: {:?}, tree: {:?}", target_node, target_tree);
+                        print_tcl!("node: {:?}, tree: {:?}", target_node, target_tree);
                         context.do_action(ActionRequest {
                             action: Action::Increment,
                             target_tree,
                             target_node,
                             data: None,
                         });
+                    } else {
+                        print_tcl!("Can't locate for node {:?}", node)
                     }
+                } else {
+                    print_tcl!("called when not supported on {:?}", node)
                 }
                 supports_increment
             })
@@ -710,15 +727,20 @@ declare_class!(
                 let supports_decrement = node.supports_decrement(&filter);
                 if supports_decrement {
                     if let Some((target_node, target_tree)) = tree.locate_node(node.id()) {
-                        print_tcl!();
+                        print_tcl!("node: {:?}, tree: {:?}", target_node, target_tree);
                         context.do_action(ActionRequest {
                             action: Action::Decrement,
                             target_tree,
                             target_node,
                             data: None,
                         });
+                    } else {
+                        print_tcl!("Can't locate for node {:?}", node)
                     }
+                } else {
+                    print_tcl!("called when not supported on {:?}", node)
                 }
+
                 supports_decrement
             })
             .unwrap_or(false)
@@ -1159,6 +1181,7 @@ declare_class!(
                     || selector == sel!(accessibilityHelp)
                     || selector == sel!(accessibilityPlaceholderValue)
                     || selector == sel!(accessibilityValue)
+                    || selector == sel!(accessibilityValueDescription)
                     || selector == sel!(accessibilityMinValue)
                     || selector == sel!(accessibilityMaxValue)
                     || selector == sel!(isAccessibilityRequired)
