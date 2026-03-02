@@ -1289,8 +1289,36 @@ patterns! {
         (UIA_RangeValueLargeChangePropertyId, LargeChange, numeric_value_jump, f64)
     ), (
         fn SetValue(&self, value: f64) -> Result<()> {
-            self.do_action(|| {
-                (Action::SetValue, Some(ActionData::NumericValue(value)))
+            self.do_complex_action(|node, target_node, target_tree| {
+                if node.is_disabled() {
+                    return Err(element_not_enabled());
+                }
+                if node.supports_action(Action::SetValue, &filter) {
+                    return Ok(Some(ActionRequest {
+                        action: Action::SetValue,
+                        target_tree,
+                        target_node,
+                        data: Some(ActionData::NumericValue(value)),
+                    }));
+                }
+                let current = node.numeric_value().ok_or_else(element_not_available)?;
+                if value > current && node.supports_action(Action::Increment, &filter) {
+                    return Ok(Some(ActionRequest {
+                        action: Action::Increment,
+                        target_tree,
+                        target_node,
+                        data: None,
+                    }));
+                }
+                if value < current && node.supports_action(Action::Decrement, &filter) {
+                    return Ok(Some(ActionRequest {
+                        action: Action::Decrement,
+                        target_tree,
+                        target_node,
+                        data: None,
+                    }));
+                }
+                Ok(None)
             })
         }
     )),
